@@ -38,7 +38,7 @@ def test_dataset_present(name, label_col):
 
 
 @pytest.mark.parametrize("rel_path", [
-    "README.md", "LICENSE", "requirements.txt", "st_app.py", "train_pipeline.py",
+    "README.md", "LICENSE", "requirements.txt", "train_pipeline.py", "web/index.html",
     "notebooks/kepler_training.ipynb", "notebooks/k2_training.ipynb",
     "notebooks/tess_training.ipynb",
 ])

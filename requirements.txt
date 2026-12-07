@@ -19,5 +19,3 @@ astroquery==0.4.7
 git+https://github.com/mkunimoto/LEO-vetter.git
 git+https://github.com/stevepur/transit-diffImage.git
 
-# Optional: Plotting (already included via Streamlit/Lightkurve)
-plotly==5.22.0
