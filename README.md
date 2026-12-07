@@ -153,34 +153,47 @@ Classification: PC (Planet Candidate), FP (False Positive), FA (False Alarm)
 ## 📁 Project Structure
 
 ```
-exodetect-ai/
+Beyondinfinity/
 ├── README.md
+├── LICENSE
 ├── requirements.txt
-├── st_app.py                      # Main Streamlit application
-├── train_pipeline.py              # ML training script
+├── requirements-dev.txt
+├── st_app.py                        # Main Streamlit application
+├── train_pipeline.py                # Kepler training script (CLI)
 │
 ├── models/
-│   ├── xgboost_model.pkl          # Kepler XGBoost
-│   ├── lightgbm_model.pkl         # Kepler LightGBM
-│   ├── mlp_model.pkl              # Kepler MLP
-│   ├── random_forest_model.pkl    # Kepler Random Forest
-│   ├── lgb_coarse_model.pkl       # Kepler coarse-grained
-│   ├── xgb_coarse_model.pkl       # Kepler coarse-grained
-│   └── kmodel/
-│       ├── xgboost_model.pkl      # K2 XGBoost
-│       └── lightgbm_model.pkl     # K2 LightGBM
+│   ├── xgboost_model.pkl            # Kepler XGBoost
+│   ├── lightgbm_model.pkl           # Kepler LightGBM
+│   ├── mlp_model.pkl                # Kepler MLP
+│   ├── kmodel/
+│   │   ├── xgboost_model.pkl        # K2 XGBoost
+│   │   ├── lightgbm_model.pkl       # K2 LightGBM
+│   │   └── random_forest_model.pkl  # K2 Random Forest
+│   └── tess/
+│       ├── xgb_coarse_model.pkl     # TESS coarse-grained XGBoost
+│       ├── lgb_coarse_model.pkl     # TESS coarse-grained LightGBM
+│       ├── tess_xgboost_only.pkl    # TESS binary XGBoost (used by experiments/tess_app.py)
+│       └── tess_binary_ensemble.pkl # TESS ensemble (needs tabpfn)
 │
 ├── data/
-│   ├── cumulative.csv             # Kepler dataset
-│   ├── k2_epic.csv                # K2 dataset
-│   └── tess_toi.csv               # TESS dataset
+│   ├── cumulative.csv               # Kepler dataset
+│   ├── k2_epic.csv                  # K2 dataset
+│   └── tess_toi.csv                 # TESS dataset
 │
 ├── notebooks/
-│   ├── kepler_eda.ipynb
+│   ├── kepler_training.ipynb
 │   ├── k2_training.ipynb
-│   └── tess_tabpfn.ipynb
+│   └── tess_training.ipynb
 │
-└── LEO-vetter/                    # Submodule for validation
+├── experiments/
+│   ├── tess_app.py                  # Earlier TESS-only Streamlit app
+│   └── leo_vetter_app.py            # Standalone LEO-vetter Streamlit app
+│
+├── tests/
+│   └── test_project_layout.py
+│
+├── LEO-vetter/                      # Submodule for validation
+└── transit-diffImage/               # Submodule (LEO-vetter dependency)
 ```
 
 ---
@@ -196,8 +209,8 @@ exodetect-ai/
 
 ```bash
 # Clone repository
-git clone https://github.com/BeyondInfinity/exodetect-ai.git
-cd exodetect-ai
+git clone https://github.com/Moe-phantom/Beyondinfinity.git
+cd Beyondinfinity
 
 # Create virtual environment (recommended)
 python -m venv .venv
@@ -211,16 +224,19 @@ pip install git+https://github.com/mkunimoto/LEO-vetter.git
 pip install git+https://github.com/stevepur/transit-diffImage.git
 ```
 
-### Download Datasets
+### Datasets
+
+The three catalogs are already in `data/`. To refresh them from the NASA Exoplanet Archive:
 
 ```bash
-# Kepler cumulative catalog
-wget https://exoplanetarchive.ipac.caltech.edu/cgi-bin/nstedAPI/nph-nstedAPI?table=cumulative
+# Kepler cumulative KOI table
+wget -O data/cumulative.csv "https://exoplanetarchive.ipac.caltech.edu/TAP/sync?query=select+*+from+cumulative&format=csv"
 
-# K2 EPIC catalog
-wget https://exoplanetarchive.ipac.caltech.edu/cgi-bin/nstedAPI/nph-nstedAPI?table=k2candidates
+# K2 planets and candidates
+wget -O data/k2_epic.csv "https://exoplanetarchive.ipac.caltech.edu/TAP/sync?query=select+*+from+k2pandc&format=csv"
 
-# TESS TOI catalog (via astroquery in code)
+# TESS objects of interest (TOI)
+wget -O data/tess_toi.csv "https://exoplanetarchive.ipac.caltech.edu/TAP/sync?query=select+*+from+toi&format=csv"
 ```
 
 ---
@@ -286,11 +302,13 @@ SNR: 12.5
 
 ```bash
 python train_pipeline.py \
-    --data cumulative.csv \
+    --data data/cumulative.csv \
     --model xgboost \
     --downsample 1000 \
     --output my_model
 ```
+
+`--model` is one of `xgboost`, `lightgbm` or `mlp`. `--downsample` is how many FALSE POSITIVE rows to keep. The model is saved to `models/my_model.pkl`.
 
 ---
 
@@ -463,8 +481,8 @@ This is an open hackathon project and we encourage contributions from the commun
 
 ```bash
 # Clone your fork
-git clone https://github.com/YOUR_USERNAME/exodetect-ai.git
-cd exodetect-ai
+git clone https://github.com/YOUR_USERNAME/Beyondinfinity.git
+cd Beyondinfinity
 
 # Create virtual environment
 python -m venv .venv

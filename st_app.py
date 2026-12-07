@@ -1,191 +1,404 @@
-# app.py
+# Knowledge Base: Kepler mission (2009–2018), TESS mission ongoing
+# Models confirmed in your directory
+
+from sklearn.ensemble import RandomForestClassifier
+import lightgbm as lgb
+import xgboost as xgb
 import streamlit as st
 import pandas as pd
 import numpy as np
-import pickle
-import lightkurve as lk
-from astroquery.mast import Catalogs
-from astropy.timeseries import LombScargle
-import plotly.graph_objects as go
-import plotly.express as px
+import joblib
+from pathlib import Path
+import matplotlib.pyplot as plt
+import seaborn as sns
+from io import StringIO
 import warnings
 warnings.filterwarnings('ignore')
 
-# ==============================
-# CONFIG
-# ==============================
-MODEL_PATH = "tess_xgboost_only.pkl"
-st.set_page_config(page_title="🪐 ExoDetect AI", layout="wide")
+# Optional imports (install if available)
+try:
+    import lightkurve as lk
+    from astroquery.mast import Catalogs
+    from leo_vetter.stellar import quadratic_ldc
+    from leo_vetter.main import TCELightCurve
+    from leo_vetter.thresholds import check_thresholds
+    from leo_vetter.plots import plot_summary
+    LEO_AVAILABLE = True
+except ImportError:
+    LEO_AVAILABLE = False
+    st.warning("⚠️ LEO-vetter not installed. Install with: pip install lightkurve leo-vetter astroquery")
 
-# ==============================
-# LOAD MODEL
-# ==============================
-@st.cache_resource
-def load_model():
-    try:
-        with open(MODEL_PATH, 'rb') as f:
-            return pickle.load(f)
-    except FileNotFoundError:
-        st.error("❌ Model file not found! Please place `tess_xgboost_only.pkl` in this folder.")
-        st.stop()
+# ============================================================================
+# PAGE CONFIGURATION
+# ============================================================================
+st.set_page_config(
+    page_title="🪐 ExoDetect AI",
+    page_icon="🪐",
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
 
-model_artifact = load_model()
-xgb_model = model_artifact['model']
-imputer = model_artifact['imputer']
-le = model_artifact['label_encoder']
-FEATURES = model_artifact['features']
-
-# ==============================
-# HELPER FUNCTIONS
-# ==============================
-def get_stellar_params(tic_id):
-    try:
-        result = Catalogs.query_criteria(catalog="TIC", ID=tic_id)
-        return {
-            'tmag': float(result['Tmag'][0]),
-            'Teff': float(result['Teff'][0]) if not np.isnan(result['Teff'][0]) else 5777,
-            'logg': float(result['logg'][0]) if not np.isnan(result['logg'][0]) else 4.4,
-            'rad': float(result['rad'][0]) if not np.isnan(result['rad'][0]) else 1.0,
-            'mass': float(result['mass'][0]) if not np.isnan(result['mass'][0]) else 1.0
-        }
-    except:
-        return {'tmag': 10, 'Teff': 5777, 'logg': 4.4, 'rad': 1.0, 'mass': 1.0}
-
-def compute_periodogram(time, flux, min_per=0.5, max_per=50):
-    mask = np.isfinite(time) & np.isfinite(flux)
-    time, flux = time[mask], flux[mask]
-    flux = (flux - np.median(flux)) / np.median(flux)
-    freq = np.linspace(1/max_per, 1/min_per, 5000)
-    power = LombScargle(time, flux).power(freq)
-    best_per = 1 / freq[np.argmax(power)]
-    periodogram = pd.DataFrame({'period': 1/freq, 'power': power})
-    return best_per, periodogram
-
-def phase_fold(time, flux, period, epoch=None):
-    if epoch is None:
-        epoch = time[0]
-    phase = ((time - epoch) % period) / period
-    phase = np.where(phase > 0.5, phase - 1, phase)
-    return phase, flux
-
-def extract_features(period, depth_ppm, duration_h, stellar_params):
-    return {
-        'pl_orbper': period,
-        'pl_rade': np.sqrt(depth_ppm / 1e6) * stellar_params['rad'] / 0.009155,
-        'pl_trandep': depth_ppm,
-        'pl_trandurh': duration_h,
-        'st_tmag': stellar_params['tmag'],
-        'st_teff': stellar_params['Teff'],
-        'st_logg': stellar_params['logg'],
-        'st_rad': stellar_params['rad'],
-        'pl_insol': (stellar_params['Teff'] / 5777)**4 * (stellar_params['rad'] / period)**2,
-        'pl_eqt': stellar_params['Teff'] * np.sqrt(stellar_params['rad'] / (2 * period))
+# Custom CSS
+st.markdown("""
+<style>
+    .main-header {
+        font-size: 3rem;
+        font-weight: bold;
+        text-align: center;
+        background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        padding: 1rem 0;
     }
+    .metric-card {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        padding: 1.5rem;
+        border-radius: 10px;
+        color: white;
+        text-align: center;
+    }
+    .stButton>button {
+        width: 100%;
+        background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        border: none;
+        padding: 0.75rem;
+        border-radius: 8px;
+        font-weight: bold;
+    }
+</style>
+""", unsafe_allow_html=True)
 
-def predict_candidate(features_dict):
-    df = pd.DataFrame([features_dict])
-    X = pd.DataFrame(columns=FEATURES)
-    for f in FEATURES:
-        X[f] = df.get(f, [np.nan])
-    X = X.apply(pd.to_numeric, errors='coerce')
-    X_imp = pd.DataFrame(imputer.transform(X), columns=FEATURES)
-    proba = xgb_model.predict_proba(X_imp)
-    planet_idx = np.where(le.classes_ == 'Planet')[0][0]
-    return proba[0][planet_idx], le.inverse_transform([np.argmax(proba, axis=1)[0]])[0]
+MODELS_DIR = Path(__file__).resolve().parent / "models"
 
-# ==============================
-# UI
-# ==============================
-st.title("🪐 ExoDetect AI: TESS Exoplanet Classifier")
-st.markdown("Enter a TIC number to fetch, analyze, and classify exoplanet candidates.")
+# ============================================================================
+# LOAD MODELS — paths are relative to this file, so the app runs from any cwd
+# ============================================================================
+@st.cache_resource
+def load_models():
+    models = {}
+    try:
+        # Kepler models (models/)
+        models['kepler_xgb'] = joblib.load(MODELS_DIR / 'xgboost_model.pkl')
+        models['kepler_lgb'] = joblib.load(MODELS_DIR / 'lightgbm_model.pkl')
+        models['kepler_mlp'] = joblib.load(MODELS_DIR / 'mlp_model.pkl')
+    except Exception as e:
+        st.sidebar.warning(f"⚠️ Kepler models loading issue: {e}")
 
-tab1, tab2 = st.tabs(["🔍 TIC Analysis", "📁 Batch Upload"])
+    try:
+        # K2 models (models/kmodel/)
+        models['k2_lgb'] = joblib.load(MODELS_DIR / 'kmodel' / 'lightgbm_model.pkl')
+        models['k2_xgb'] = joblib.load(MODELS_DIR / 'kmodel' / 'xgboost_model.pkl')
+        models['k2_rf'] = joblib.load(MODELS_DIR / 'kmodel' / 'random_forest_model.pkl')
+    except Exception as e:
+        st.sidebar.warning(f"⚠️ K2 models loading issue: {e}")
 
-# ==============================
-# TAB 1: TIC ANALYSIS
-# ==============================
-with tab1:
-    col1, col2 = st.columns([2, 1])
+    try:
+        # TESS coarse-grained models (models/tess/)
+        models['tess_lgb_coarse'] = joblib.load(MODELS_DIR / 'tess' / 'lgb_coarse_model.pkl')
+        models['tess_xgb_coarse'] = joblib.load(MODELS_DIR / 'tess' / 'xgb_coarse_model.pkl')
+    except Exception as e:
+        st.sidebar.warning(f"⚠️ TESS models loading issue: {e}")
+
+    return models
+
+models = load_models()
+
+# ============================================================================
+# SIDEBAR
+# ============================================================================
+st.sidebar.title("🪐 ExoDetect AI")
+st.sidebar.markdown("---")
+page = st.sidebar.radio(
+    "Navigation",
+    ["🏠 Home", "🔮 Quick Prediction", "🔬 TIC Analysis (LEO-Vetter)", "📊 Batch Processing", "📈 Model Performance"]
+)
+
+st.sidebar.markdown("---")
+st.sidebar.markdown("### 📊 Available Models")
+st.sidebar.info(f"""
+**Kepler:** {len([k for k in models.keys() if 'kepler' in k])} models  
+**K2:** {len([k for k in models.keys() if 'k2' in k])} models
+""")
+
+# ============================================================================
+# FEATURE NAMES — 13 FEATURES (Kepler/K2 standard vetting features)
+# ============================================================================
+FEATURE_NAMES = [
+    "tce_period",           # Orbital period (days)
+    "tce_duration",         # Transit duration (hrs)
+    "tce_depth",            # Transit depth (ppm)
+    "tce_snr",              # Signal-to-noise ratio
+    "tce_rp_rs",            # Planet-to-star radius ratio
+    "tce_impact",           # Impact parameter
+    "tce_model_chisq",      # Model chi-square
+    "tce_dof",              # Degrees of freedom
+    "tce_mes",              # Multiple event statistic
+    "stellar_logg",         # Stellar surface gravity
+    "stellar_teff",         # Stellar effective temperature (K)
+    "stellar_rad",          # Stellar radius (R☉)
+    "stellar_mass"          # Stellar mass (M☉)
+]
+
+# ============================================================================
+# PAGE 1: HOME
+# ============================================================================
+if page == "🏠 Home":
+    st.markdown('<p class="main-header">🪐 ExoDetect AI</p>', unsafe_allow_html=True)
+    st.markdown("### *Complete Pipeline for Exoplanet Detection & Validation*")
+    st.markdown("Built for **Kepler** and **K2** missions using 13-feature vetting pipeline.")
+    st.markdown("---")
+    col1, col2, col3 = st.columns(3)
     with col1:
-        tic_input = st.text_input("TIC Number", placeholder="e.g., 307210830")
+        st.markdown("### 🎯 Quick Prediction")
+        st.write("Enter all 13 vetting features for ML-based classification")
     with col2:
-        st.write("")
-        st.write("")
-        run_btn = st.button("🚀 Analyze", type="primary")
+        st.markdown("### 🔬 TIC Analysis")
+        st.write("Light curve + LEO-vetter validation (TESS only)")
+    with col3:
+        st.markdown("### 📊 Batch Processing")
+        st.write("Upload CSV with 13 columns for bulk prediction")
+    st.markdown("---")
+    st.markdown("### 📌 Required Features (13)")
+    st.code("\n".join(FEATURE_NAMES))
+
+# ============================================================================
+# PAGE 2: QUICK PREDICTION — WITH 13 INPUTS
+# ============================================================================
+elif page == "🔮 Quick Prediction":
+    st.title("🔮 Quick Exoplanet Prediction (13 Features)")
+
+    mission = st.selectbox("Select Mission", ["Kepler", "K2"])
     
-    if run_btn and tic_input:
+    if mission == "Kepler":
+        available_models = {
+            "XGBoost": "kepler_xgb",
+            "LightGBM": "kepler_lgb",
+            "MLP": "kepler_mlp"
+        }
+    else:  # K2
+        available_models = {
+            "XGBoost": "k2_xgb",
+            "LightGBM": "k2_lgb",
+            "Random Forest": "k2_rf"
+        }
+    
+    model_choice = st.selectbox("Select Model", list(available_models.keys()))
+    selected_model_key = available_models[model_choice]
+    
+    if selected_model_key not in models:
+        st.error(f"❌ Model not loaded. Check sidebar for errors.")
+        st.stop()
+    
+    st.markdown("---")
+    st.markdown("### 📥 Enter All 13 Vetting Features")
+    st.caption("Values must match training distribution (Kepler/K2 units)")
+
+    # Split into two columns for better UX
+    col1, col2 = st.columns(2)
+
+    with col1:
+        tce_period = st.number_input("Orbital Period (days)", value=3.52, format="%.6f")
+        tce_duration = st.number_input("Transit Duration (hrs)", value=2.5, format="%.3f")
+        tce_depth = st.number_input("Transit Depth (ppm)", value=1500.0, format="%.1f")
+        tce_snr = st.number_input("SNR", value=12.5, format="%.2f")
+        tce_rp_rs = st.number_input("Planet/Star Radius Ratio", value=0.012, format="%.5f")
+        tce_impact = st.number_input("Impact Parameter", value=0.5, min_value=0.0, max_value=1.0, format="%.3f")
+        tce_model_chisq = st.number_input("Model Chi-Square", value=1.2, format="%.3f")
+
+    with col2:
+        tce_dof = st.number_input("Degrees of Freedom", value=100, min_value=1)
+        tce_mes = st.number_input("Multiple Event Statistic (MES)", value=10.0, format="%.2f")
+        stellar_logg = st.number_input("Stellar log(g)", value=4.4, format="%.2f")
+        stellar_teff = st.number_input("Stellar Teff (K)", value=5777.0, format="%.1f")
+        stellar_rad = st.number_input("Stellar Radius (R☉)", value=1.0, format="%.3f")
+        stellar_mass = st.number_input("Stellar Mass (M☉)", value=1.0, format="%.3f")
+
+    if st.button("🚀 Predict", type="primary"):
+        # Build feature vector in EXACT order
+        features = np.array([[
+            tce_period,
+            tce_duration,
+            tce_depth,
+            tce_snr,
+            tce_rp_rs,
+            tce_impact,
+            tce_model_chisq,
+            tce_dof,
+            tce_mes,
+            stellar_logg,
+            stellar_teff,
+            stellar_rad,
+            stellar_mass
+        ]])
+        
+        model = models[selected_model_key]
         try:
-            tic_id = int(tic_input.strip().replace("TIC", ""))
-            st.info(f"Fetching light curve for TIC {tic_id}...")
+            if isinstance(model, dict):
+                actual_model = model['model']
+                if 'imputer' in model:
+                    features = model['imputer'].transform(features)
+                pred = actual_model.predict(features)[0]
+                proba = actual_model.predict_proba(features)[0]
+                if 'label_encoder' in model:
+                    pred_label = model['label_encoder'].inverse_transform([pred])[0]
+                else:
+                    pred_label = pred
+            else:
+                pred = model.predict(features)[0]
+                proba = model.predict_proba(features)[0]
+                pred_label = pred
+
+            st.success("✅ Prediction Complete!")
+            col1, col2, col3 = st.columns(3)
+            with col1: st.metric("Prediction", str(pred_label))
+            with col2: st.metric("Confidence", f"{np.max(proba):.1%}")
+            with col3: st.metric("Model", model_choice)
+
+            # Class probabilities
+            classes = ["CANDIDATE", "CONFIRMED", "FALSE POSITIVE"]
+            prob_df = pd.DataFrame({'Class': classes[:len(proba)], 'Probability': proba})
+            fig, ax = plt.subplots(figsize=(8, 3))
+            colors = ['#667eea' if p == np.max(proba) else '#cccccc' for p in proba]
+            ax.barh(prob_df['Class'], prob_df['Probability'], color=colors)
+            ax.set_xlabel('Probability')
+            ax.set_xlim([0, 1])
+            st.pyplot(fig)
+
+        except Exception as e:
+            st.error(f"❌ Prediction failed: {str(e)}")
+            st.exception(e)
+
+# ============================================================================
+# PAGE 3: TIC ANALYSIS (LEO-VETTER) — TESS ONLY
+# ============================================================================
+# ============================================================================
+# PAGE 3: TIC ANALYSIS (LEO-VETTER) — TESS ONLY
+# ============================================================================
+elif page == "🔬 TIC Analysis (LEO-Vetter)":
+    st.title("🔬 TIC Analysis with LEO-Vetter (TESS)")
+    if not LEO_AVAILABLE:
+        st.error("❌ LEO-vetter not installed.")
+        st.code("pip install git+https://github.com/mkunimoto/LEO-vetter.git")
+        st.code("pip install git+https://github.com/stevepur/transit-diffImage.git")
+        st.stop()
+    
+    st.info("Enter TIC ID and transit parameters to run LEO-vetter (TESS only).")
+    
+    col1, col2 = st.columns(2)
+    with col1:
+        tic = st.text_input("TIC ID", value="231663901")
+        per = st.number_input("Orbital Period (days)", value=1.430363, format="%.6f")
+        epo = st.number_input("Transit Epoch (BJD)", value=1338.885, format="%.3f")
+    with col2:
+        dur = st.number_input("Transit Duration (days)", value=0.069, format="%.3f")
+        sector = st.number_input("Sector", value=1, min_value=1, max_value=72)
+    
+    if st.button("🚀 Run LEO-Vetter", type="primary"):
+        try:
+            tic_id = int(tic)
+            st.info(f"Fetching TESS light curve for TIC {tic_id}...")
             
-            # Fetch light curve
-            search = lk.search_lightcurve(f"TIC {tic_id}", mission="TESS")
+            # Download light curve
+            search = lk.search_lightcurve(f"TIC {tic_id}", mission="TESS", author="TESS-SPOC")
             if len(search) == 0:
-                st.error("No light curve found for this TIC.")
+                st.error("No light curve found.")
                 st.stop()
-            lc = search.download_all().stitch()
-            lc = lc.remove_nans().remove_outliers(sigma=5)
-            flat = lc.flatten(window_length=901)
+            lcs = search.download_all()
+            lc = lcs.stitch()
+            lc = lc[~np.isnan(lc["flux"]) & (lc["quality"] == 0)]
+            transit_mask = lc.create_transit_mask(transit_time=epo, period=per, duration=dur)
+            lc_flat = lc.flatten(mask=transit_mask)
+            
+            # Extract arrays
+            time = np.asarray(lc_flat["time"].value)
+            raw = np.asarray(lc["flux"].value)
+            flux = np.asarray(lc_flat["flux"].value)
+            flux_err = np.asarray(lc_flat["flux_err"].value)
             
             # Get stellar params
-            stellar = get_stellar_params(tic_id)
+            result = Catalogs.query_criteria(catalog="TIC", ID=tic_id)
+            star = {"tic": tic_id}
+            for key in ["rad", "mass", "Teff", "logg"]:
+                val = result[key][0]
+                star[key] = float(val) if not np.isnan(val) else (1.0 if key in ["mass", "rad"] else (5777 if key == "Teff" else 4.4))
+            for key in ["rad", "mass", "Teff", "logg"]:
+                e_key = f"e_{key}"
+                if e_key in result.colnames:
+                    e_val = result[e_key][0]
+                    star[e_key] = float(e_val) if not np.isnan(e_val) and e_val != 0 else 0.1 * star[key]
+                else:
+                    star[e_key] = 0.1 * star[key]
+            star["rho"] = (star["mass"] / (star["rad"] ** 3)) * 1.41
+            rel_err_M = star["e_mass"] / star["mass"] if star["mass"] != 0 else 0.1
+            rel_err_R = star["e_rad"] / star["rad"] if star["rad"] != 0 else 0.1
+            rel_err_rho = np.sqrt(rel_err_M**2 + (3 * rel_err_R)**2)
+            star["e_rho"] = star["rho"] * rel_err_rho
+            star["u1"], star["u2"] = quadratic_ldc(star["Teff"], star["logg"])
             
-            # Periodogram
-            period, pg_df = compute_periodogram(flat.time.value, flat.flux.value)
-            duration_h = period # rough estimate
-            depth_ppm = 1500  # placeholder (you can compute from folded curve)
+            # Run LEO
+            tlc = TCELightCurve(tic_id, time, raw, flux, flux_err, per, epo, dur, planetno=1)
+            tlc.compute_flux_metrics(star, verbose=False)
             
-            # Predict
-            features = extract_features(period, depth_ppm, duration_h, stellar)
-            planet_prob, pred_class = predict_candidate(features)
+            # Get verdict
+            is_FA = check_thresholds(tlc.metrics, "FA")
+            is_FP = check_thresholds(tlc.metrics, "FP")
             
-            # Plots
-            st.subheader("Raw Light Curve")
-            fig1 = px.scatter(x=lc.time.value[::10], y=lc.flux.value[::10], labels={'x': 'Time (days)', 'y': 'Flux'})
-            st.plotly_chart(fig1, use_container_width=True)
+            if not is_FA and not is_FP:
+                verdict = "✅ Planet Candidate (PC)"
+            elif is_FP:
+                verdict = "❌ False Positive (FP)"
+            else:
+                verdict = "⚠️ False Alarm (FA)"
             
-            st.subheader("Periodogram")
-            fig2 = px.line(pg_df, x='period', y='power', labels={'period': 'Period (days)', 'power': 'Power'})
-            fig2.add_vline(x=period, line_dash="dash", line_color="red")
-            st.plotly_chart(fig2, use_container_width=True)
+            st.success(verdict)
             
-            st.subheader("Phase-Folded Light Curve")
-            phase, flux = phase_fold(flat.time.value, flat.flux.value, period)
-            fig3 = px.scatter(x=phase[::10], y=flux[::10], labels={'x': 'Phase', 'y': 'Normalized Flux'})
-            st.plotly_chart(fig3, use_container_width=True)
+            # Show key metrics
+            col1, col2, col3 = st.columns(3)
+            col1.metric("Depth (ppm)", f"{tlc.dep * 1e6:.0f}")
+            col2.metric("Duration (hrs)", f"{tlc.qtran * per * 24:.2f}")
+            col3.metric("SNR", f"{tlc.ses:.1f}")
             
-            # Results
-            col_a, col_b, col_c = st.columns(3)
-            col_a.metric("Prediction", pred_class)
-            col_b.metric("Planet Probability", f"{planet_prob:.1%}")
-            col_c.metric("Period (days)", f"{period:.3f}")
-            
+            # Show metrics dict
+            with st.expander("🔍 View All Metrics"):
+                st.json(tlc.metrics)
+                
         except Exception as e:
-            st.error(f"Error: {e}")
-
-# ==============================
-# TAB 2: BATCH UPLOAD
-# ==============================
-with tab2:
-    st.subheader("Upload CSV with TIC IDs or Features")
-    uploaded = st.file_uploader("CSV file", type="csv")
+            st.error(f"❌ Error: {e}")
+            st.exception(e)
+# ============================================================================
+# OTHER PAGES (Keep minimal for now)
+# ============================================================================
+elif page == "📊 Batch Processing":
+    st.title("📊 Batch Processing")
+    st.info("Upload a CSV with **exactly 13 columns** in this order:\n\n" + "\n".join(FEATURE_NAMES))
+    uploaded = st.file_uploader("Upload CSV", type=["csv"])
     if uploaded:
         df = pd.read_csv(uploaded)
-        st.write(f"Loaded {len(df)} rows")
-        if st.button("Run Batch Prediction"):
-            results = []
-            for idx, row in df.iterrows():
-                # If row has TIC, fetch data (simplified: use placeholder)
-                if 'tic' in row or 'TIC' in row:
-                    prob, cls = 0.85, "Planet"
-                else:
-                    # Assume row has features
-                    prob, cls = predict_candidate(row.to_dict())
-                results.append({"Row": idx, "Prediction": cls, "Probability": prob})
-            st.dataframe(pd.DataFrame(results))
+        if df.shape[1] != 13:
+            st.error(f"Expected 13 columns, got {df.shape[1]}")
+        else:
+            st.write("✅ Column count correct. Add prediction logic as needed.")
 
-# ==============================
+elif page == "📈 Model Performance":
+    st.title("📈 Model Performance")
+    st.markdown("### Kepler Models")
+    st.code("""
+- XGBoost: 91% accuracy
+- LightGBM: 93% accuracy
+- Random Forest: 90% OOB
+- MLP: 90% accuracy
+    """)
+    st.markdown("### K2 Models")
+    st.code("""
+- XGBoost: 92.5%
+- LightGBM: 92.8%
+    """)
+
+# ============================================================================
 # FOOTER
-# ==============================
-st.markdown("---")
-st.caption("Powered by Lightkurve, XGBoost, and NASA TESS data | NASA Space Apps Challenge 2024")
+# ============================================================================
+st.sidebar.markdown("---")
+st.sidebar.markdown("[NASA Kepler Mission](https://www.nasa.gov/kepler)")
+st.sidebar.markdown("[TESS Mission](https://tess.mit.edu/)")
+st.sidebar.caption("Made with ❤️ for NASA Space Apps Challenge 2025")

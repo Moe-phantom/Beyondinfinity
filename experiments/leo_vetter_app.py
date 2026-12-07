@@ -1,4 +1,4 @@
-# app.py
+# experiments/leo_vetter_app.py — standalone LEO-vetter app (run: streamlit run experiments/leo_vetter_app.py)
 import streamlit as st
 import numpy as np
 import lightkurve as lk
