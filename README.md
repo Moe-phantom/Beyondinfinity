@@ -36,6 +36,8 @@ The site runs entirely in your browser (no server, nothing uploaded), so it load
 
 ## 📊 Model Performance
 
+These are the results from the hackathon notebooks (October 2025 archive data). The models behind the live website were retrained on the current archive data; their held-out scores are in [Website models](#website-models).
+
 ### Kepler Mission (9,564 samples)
 - **XGBoost**: 91% accuracy, 0.981 macro AUC
 - **LightGBM**: 93% accuracy, 90% precision
@@ -220,16 +222,18 @@ Beyondinfinity/
 ## 🔧 Installation & Setup
 
 ### Prerequisites
-- Python 3.8+
+- Python 3.10+
 - pip package manager
+- Node.js 18+ (optional, only for `tests/test_web_models.mjs`)
 
 
 ### Install Dependencies
 
 ```bash
-# Clone repository
-git clone https://github.com/Moe-phantom/Beyondinfinity.git
+# Clone repository (--recursive also fetches the LEO-vetter and transit-diffImage submodules)
+git clone --recursive https://github.com/Moe-phantom/Beyondinfinity.git
 cd Beyondinfinity
+# already cloned without --recursive?  git submodule update --init
 
 # Create virtual environment (recommended)
 python -m venv .venv
@@ -399,6 +403,8 @@ Exoplanets are detected when they pass in front of their host star, causing a pe
 
 ### Quantitative Metrics
 
+Hackathon notebook results (see [Website models](#website-models) for the deployed models):
+
 | Mission | Samples | Models | Best Accuracy | Best F1 | ROC-AUC |
 |---------|---------|--------|---------------|---------|---------|
 | Kepler  | 9,564   | 3      | 93%           | 0.90    | 0.981   |
@@ -452,7 +458,8 @@ Exoplanets are detected when they pass in front of their host star, causing a pe
 ## 👥 Team BeyondInfinity
 
 **Team Members:**
-- **Rafaa Ali** - Co-developer and collaborator.
+- **Mohamed Alwathiq** - Co-developer and collaborator.
+- **Rafaa Ali Abdalla** - Co-developer and collaborator.
 
 **Roles & Contributions:**
 
@@ -600,10 +607,9 @@ Datasets are provided by NASA and are in the public domain.
 
 **Team BeyondInfinity**
 
-- GitHub: [github.com/moe-phantom
-- Email: maaabkiron@gmail.com  
--LinkedIn: MOHAMED ALWTHIQ  
-           RAFAA ALI ABDALLA
+- GitHub: [github.com/Moe-phantom](https://github.com/Moe-phantom)
+- Email: maaabkiron@gmail.com
+- LinkedIn: MOHAMED ALWTHIQ, RAFAA ALI ABDALLA
 
 ---
 

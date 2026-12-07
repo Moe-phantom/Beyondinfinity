@@ -1,0 +1,6 @@
+[submodule "LEO-vetter"]
+	path = LEO-vetter
+	url = https://github.com/mkunimoto/LEO-vetter.git
+[submodule "transit-diffImage"]
+	path = transit-diffImage
+	url = https://github.com/stevepur/transit-diffImage.git
