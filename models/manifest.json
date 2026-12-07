@@ -1,0 +1,522 @@
+{
+ "kepler": {
+  "label": "Kepler",
+  "features": [
+   "koi_fpflag_nt",
+   "koi_fpflag_ss",
+   "koi_fpflag_co",
+   "koi_fpflag_ec",
+   "koi_period",
+   "koi_depth",
+   "koi_duration",
+   "koi_model_snr",
+   "koi_prad",
+   "koi_srad",
+   "koi_impact",
+   "koi_steff",
+   "koi_slogg"
+  ],
+  "classes": [
+   "FALSE POSITIVE",
+   "CANDIDATE",
+   "CONFIRMED"
+  ],
+  "models": {
+   "xgboost": {
+    "file": "models/kepler_xgboost.json",
+    "metrics": {
+     "accuracy": 0.9152,
+     "macro_f1": 0.8969,
+     "macro_auc": 0.9796,
+     "confusion": [
+      [
+       1123,
+       17,
+       0
+      ],
+      [
+       3,
+       481,
+       109
+      ],
+      [
+       6,
+       82,
+       737
+      ]
+     ],
+     "test_size": 2558
+    },
+    "importance": [
+     0.2514,
+     0.2288,
+     0.3002,
+     0.1094,
+     0.0102,
+     0.009,
+     0.0077,
+     0.0328,
+     0.0239,
+     0.0063,
+     0.0072,
+     0.0072,
+     0.0059
+    ]
+   },
+   "lightgbm": {
+    "file": "models/kepler_lightgbm.json",
+    "metrics": {
+     "accuracy": 0.9156,
+     "macro_f1": 0.8978,
+     "macro_auc": 0.9793,
+     "confusion": [
+      [
+       1122,
+       18,
+       0
+      ],
+      [
+       2,
+       487,
+       104
+      ],
+      [
+       7,
+       85,
+       733
+      ]
+     ],
+     "test_size": 2558
+    },
+    "importance": [
+     0.1853,
+     0.1396,
+     0.1879,
+     0.036,
+     0.0443,
+     0.0237,
+     0.0349,
+     0.1961,
+     0.0825,
+     0.0118,
+     0.0317,
+     0.0165,
+     0.0096
+    ]
+   }
+  },
+  "objects": "data/kepler_objects.json",
+  "object_count": 9564,
+  "stats": {
+   "koi_fpflag_nt": {
+    "median": 0.0,
+    "p01": 0.0,
+    "p99": 1.0
+   },
+   "koi_fpflag_ss": {
+    "median": 0.0,
+    "p01": 0.0,
+    "p99": 1.0
+   },
+   "koi_fpflag_co": {
+    "median": 0.0,
+    "p01": 0.0,
+    "p99": 1.0
+   },
+   "koi_fpflag_ec": {
+    "median": 0.0,
+    "p01": 0.0,
+    "p99": 1.0
+   },
+   "koi_period": {
+    "median": 9.75283,
+    "p01": 0.527676,
+    "p99": 550.998
+   },
+   "koi_depth": {
+    "median": 421.1,
+    "p01": 24.1,
+    "p99": 416737.0
+   },
+   "koi_duration": {
+    "median": 3.7926,
+    "p01": 0.798706,
+    "p99": 30.0475
+   },
+   "koi_model_snr": {
+    "median": 23.0,
+    "p01": 5.0,
+    "p99": 4355.5
+   },
+   "koi_prad": {
+    "median": 2.39,
+    "p01": 0.52,
+    "p99": 369.2
+   },
+   "koi_srad": {
+    "median": 1.0,
+    "p01": 0.443,
+    "p99": 13.056
+   },
+   "koi_impact": {
+    "median": 0.537,
+    "p01": 0.003,
+    "p99": 1.7826
+   },
+   "koi_steff": {
+    "median": 5767.0,
+    "p01": 3638.0,
+    "p99": 8144.0
+   },
+   "koi_slogg": {
+    "median": 4.438,
+    "p01": 2.52,
+    "p99": 4.813
+   }
+  }
+ },
+ "k2": {
+  "label": "K2",
+  "features": [
+   "pl_orbper",
+   "pl_trandur",
+   "pl_trandep",
+   "pl_rade",
+   "pl_ratror",
+   "pl_ratdor",
+   "pl_imppar",
+   "st_teff",
+   "st_logg",
+   "st_rad",
+   "st_mass",
+   "st_met",
+   "sy_kepmag",
+   "sy_dist"
+  ],
+  "classes": [
+   "FALSE POSITIVE",
+   "CANDIDATE",
+   "CONFIRMED"
+  ],
+  "models": {
+   "xgboost": {
+    "file": "models/k2_xgboost.json",
+    "metrics": {
+     "accuracy": 0.9022,
+     "macro_f1": 0.8817,
+     "macro_auc": 0.9784,
+     "confusion": [
+      [
+       47,
+       10,
+       4
+      ],
+      [
+       6,
+       218,
+       20
+      ],
+      [
+       1,
+       3,
+       141
+      ]
+     ],
+     "test_size": 450
+    },
+    "importance": [
+     0.0316,
+     0.0449,
+     0.0856,
+     0.1806,
+     0.1745,
+     0.0387,
+     0.0525,
+     0.0829,
+     0.0443,
+     0.0337,
+     0.1194,
+     0.0413,
+     0.0336,
+     0.0363
+    ]
+   },
+   "lightgbm": {
+    "file": "models/k2_lightgbm.json",
+    "metrics": {
+     "accuracy": 0.8933,
+     "macro_f1": 0.8711,
+     "macro_auc": 0.9776,
+     "confusion": [
+      [
+       45,
+       12,
+       4
+      ],
+      [
+       5,
+       219,
+       20
+      ],
+      [
+       1,
+       6,
+       138
+      ]
+     ],
+     "test_size": 450
+    },
+    "importance": [
+     0.0353,
+     0.053,
+     0.0833,
+     0.2325,
+     0.1196,
+     0.0408,
+     0.0385,
+     0.0574,
+     0.0409,
+     0.03,
+     0.1452,
+     0.0419,
+     0.0374,
+     0.0443
+    ]
+   }
+  },
+  "objects": "data/k2_objects.json",
+  "object_count": 1798,
+  "stats": {
+   "pl_orbper": {
+    "median": 6.39756,
+    "p01": 0.357526,
+    "p99": 64.2699
+   },
+   "pl_trandur": {
+    "median": 2.8128,
+    "p01": 0.58966,
+    "p99": 13.1172
+   },
+   "pl_trandep": {
+    "median": 0.199,
+    "p01": 0.010568,
+    "p99": 58.3722
+   },
+   "pl_rade": {
+    "median": 2.57,
+    "p01": 0.680298,
+    "p99": 126.82
+   },
+   "pl_ratror": {
+    "median": 0.031,
+    "p01": 0.00993192,
+    "p99": 0.577214
+   },
+   "pl_ratdor": {
+    "median": 18.0,
+    "p01": 1.42582,
+    "p99": 86.52
+   },
+   "pl_imppar": {
+    "median": 0.42,
+    "p01": 0.0,
+    "p99": 1.1799
+   },
+   "st_teff": {
+    "median": 5310.0,
+    "p01": 2996.32,
+    "p99": 7994.03
+   },
+   "st_logg": {
+    "median": 4.48,
+    "p01": 3.27949,
+    "p99": 5.09302
+   },
+   "st_rad": {
+    "median": 0.902,
+    "p01": 0.196205,
+    "p99": 10.9631
+   },
+   "st_mass": {
+    "median": 0.88,
+    "p01": 0.12032,
+    "p99": 2.0251
+   },
+   "st_met": {
+    "median": -0.05,
+    "p01": -0.79512,
+    "p99": 0.39512
+   },
+   "sy_kepmag": {
+    "median": 13.095,
+    "p01": 8.945,
+    "p99": 17.713
+   },
+   "sy_dist": {
+    "median": 318.609,
+    "p01": 44.1029,
+    "p99": 3500.69
+   }
+  }
+ },
+ "tess": {
+  "label": "TESS",
+  "features": [
+   "pl_orbper",
+   "pl_trandurh",
+   "pl_trandep",
+   "pl_rade",
+   "pl_insol",
+   "pl_eqt",
+   "st_tmag",
+   "st_teff",
+   "st_logg",
+   "st_rad",
+   "st_dist"
+  ],
+  "classes": [
+   "NOT PLANET",
+   "CANDIDATE",
+   "PLANET"
+  ],
+  "models": {
+   "xgboost": {
+    "file": "models/tess_xgboost.json",
+    "metrics": {
+     "accuracy": 0.6999,
+     "macro_f1": 0.6506,
+     "macro_auc": 0.8373,
+     "confusion": [
+      [
+       160,
+       100,
+       24
+      ],
+      [
+       126,
+       712,
+       128
+      ],
+      [
+       15,
+       68,
+       203
+      ]
+     ],
+     "test_size": 1536
+    },
+    "importance": [
+     0.0854,
+     0.0775,
+     0.0882,
+     0.0924,
+     0.0742,
+     0.1234,
+     0.1112,
+     0.0778,
+     0.0873,
+     0.0824,
+     0.1002
+    ]
+   },
+   "lightgbm": {
+    "file": "models/tess_lightgbm.json",
+    "metrics": {
+     "accuracy": 0.7096,
+     "macro_f1": 0.6536,
+     "macro_auc": 0.8329,
+     "confusion": [
+      [
+       154,
+       108,
+       22
+      ],
+      [
+       108,
+       742,
+       116
+      ],
+      [
+       15,
+       77,
+       194
+      ]
+     ],
+     "test_size": 1536
+    },
+    "importance": [
+     0.0906,
+     0.0934,
+     0.0799,
+     0.1137,
+     0.061,
+     0.099,
+     0.1214,
+     0.0723,
+     0.0888,
+     0.076,
+     0.104
+    ]
+   }
+  },
+  "objects": "data/tess_objects.json",
+  "object_count": 7679,
+  "stats": {
+   "pl_orbper": {
+    "median": 4.17891,
+    "p01": 0.470619,
+    "p99": 702.731
+   },
+   "pl_trandurh": {
+    "median": 2.81474,
+    "p01": 0.566735,
+    "p99": 9.58412
+   },
+   "pl_trandep": {
+    "median": 4670.0,
+    "p01": 171.216,
+    "p99": 49553.9
+   },
+   "pl_rade": {
+    "median": 10.3344,
+    "p01": 1.10164,
+    "p99": 26.4096
+   },
+   "pl_insol": {
+    "median": 365.878,
+    "p01": 0.564862,
+    "p99": 35845.8
+   },
+   "pl_eqt": {
+    "median": 1185.0,
+    "p01": 225.142,
+    "p99": 3752.94
+   },
+   "st_tmag": {
+    "median": 11.9055,
+    "p01": 7.36575,
+    "p99": 14.8158
+   },
+   "st_teff": {
+    "median": 5785.9,
+    "p01": 3230.11,
+    "p99": 9598.44
+   },
+   "st_logg": {
+    "median": 4.33241,
+    "p01": 3.54,
+    "p99": 4.98359
+   },
+   "st_rad": {
+    "median": 1.23,
+    "p01": 0.274583,
+    "p99": 4.35
+   },
+   "st_dist": {
+    "median": 370.284,
+    "p01": 23.0672,
+    "p99": 1815.64
+   }
+  }
+ }
+}
