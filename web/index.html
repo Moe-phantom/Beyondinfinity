@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ExoDetect AI · Team BeyondInfinity</title>
+  <meta name="description" content="Classify Kepler, K2 and TESS transit signals as planets, candidates or false positives. Runs entirely in your browser.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🪐</text></svg>">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">🪐</span>
+      <div>
+        <h1>ExoDetect AI</h1>
+        <p class="tag">Exoplanet signal classifier for Kepler, K2 and TESS · NASA Space Apps 2025 · Team BeyondInfinity</p>
+      </div>
+    </div>
+    <div class="mission-switch" role="radiogroup" aria-label="Mission">
+      <button data-mission="kepler" class="active" role="radio" aria-checked="true">Kepler</button>
+      <button data-mission="k2" role="radio" aria-checked="false">K2</button>
+      <button data-mission="tess" role="radio" aria-checked="false">TESS</button>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button data-tab="predict" class="active" role="tab">Predict</button>
+    <button data-tab="lookup" role="tab">Look up an object</button>
+    <button data-tab="batch" role="tab">Batch CSV</button>
+    <button data-tab="lightcurve" role="tab">Light curve</button>
+    <button data-tab="models" role="tab">Models</button>
+    <button data-tab="about" role="tab">About</button>
+  </nav>
+
+  <main>
+    <div id="status" class="status" hidden></div>
+
+    <!-- PREDICT -->
+    <section id="tab-predict" class="tab active">
+      <div class="grid2">
+        <div class="card">
+          <div class="card-head">
+            <h2>Signal parameters</h2>
+            <div class="row gap">
+              <button id="fill-median" class="ghost small">Reset to medians</button>
+              <button id="fill-random" class="ghost small">Random archive object</button>
+            </div>
+          </div>
+          <p class="muted small">Leave a field empty if the value is unknown. The models handle missing values. Fields outside the typical archive range are flagged.</p>
+          <form id="feature-form" class="features" autocomplete="off"></form>
+        </div>
+        <div class="card sticky">
+          <div class="card-head">
+            <h2>Classification</h2>
+            <select id="model-select" aria-label="Model">
+              <option value="ensemble">Ensemble (average)</option>
+              <option value="xgboost">XGBoost</option>
+              <option value="lightgbm">LightGBM</option>
+            </select>
+          </div>
+          <div id="predict-source" class="small muted"></div>
+          <div id="predict-result" class="result"><p class="muted">Loading model…</p></div>
+          <h3>What drove this prediction</h3>
+          <p class="muted small">Change in the top-class probability if each value were replaced by the archive median. + supports the prediction, − argues against it.</p>
+          <div id="predict-drivers" class="bars"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- LOOKUP -->
+    <section id="tab-lookup" class="tab">
+      <div class="card">
+        <h2>Look up an archive object</h2>
+        <p class="muted small" id="lookup-hint"></p>
+        <input id="lookup-input" type="search" placeholder="Search…" aria-label="Search objects">
+        <div class="row gap wrap filters" id="lookup-filters"></div>
+        <div id="lookup-results" class="table-wrap"></div>
+      </div>
+    </section>
+
+    <!-- BATCH -->
+    <section id="tab-batch" class="tab">
+      <div class="card">
+        <h2>Batch classification</h2>
+        <p class="muted small">Upload a CSV with a header row. Columns are matched by name in any order; missing columns or blank cells count as unknown. Your file never leaves your browser.</p>
+        <div class="row gap wrap">
+          <label class="file-btn">Choose CSV<input id="batch-file" type="file" accept=".csv,text/csv"></label>
+          <button id="batch-template" class="ghost">Download template</button>
+          <button id="batch-sample" class="ghost">Try 200 archive rows</button>
+          <button id="batch-download" class="primary" disabled>Download results</button>
+        </div>
+        <div id="batch-progress" class="progress" hidden><div></div></div>
+        <div id="batch-summary"></div>
+        <div id="batch-results" class="table-wrap"></div>
+      </div>
+    </section>
+
+    <!-- LIGHT CURVE -->
+    <section id="tab-lightcurve" class="tab">
+      <div class="card">
+        <h2>Light curve transit search</h2>
+        <p class="muted small">Upload a light curve as CSV with time (days) and flux columns, for example from lightkurve: <code>lc.normalize().to_csv("lc.csv")</code>. It runs a Box Least Squares search in your browser, folds the light curve at the best period, and estimates the transit period, duration and depth.</p>
+        <div class="row gap wrap">
+          <label class="file-btn">Choose light curve CSV<input id="lc-file" type="file" accept=".csv,.txt,text/csv"></label>
+          <button id="lc-demo" class="ghost">Generate a demo transit</button>
+          <label class="inline">Min period <input id="lc-pmin" type="number" value="0.5" step="0.1" min="0.1"> d</label>
+          <label class="inline">Max period <input id="lc-pmax" type="number" value="20" step="1" min="0.5"> d</label>
+          <button id="lc-run" class="primary" disabled>Run search</button>
+        </div>
+        <div id="lc-info" class="muted small"></div>
+        <div class="plots">
+          <figure><figcaption>Light curve</figcaption><canvas id="lc-raw" height="220"></canvas></figure>
+          <figure><figcaption>BLS periodogram</figcaption><canvas id="lc-power" height="220"></canvas></figure>
+          <figure><figcaption>Phase-folded at best period</figcaption><canvas id="lc-fold" height="220"></canvas></figure>
+        </div>
+        <div id="lc-result"></div>
+      </div>
+    </section>
+
+    <!-- MODELS -->
+    <section id="tab-models" class="tab">
+      <div id="models-view"></div>
+    </section>
+
+    <!-- ABOUT -->
+    <section id="tab-about" class="tab">
+      <div class="card prose">
+        <h2>About ExoDetect AI</h2>
+        <p>ExoDetect AI classifies transit signals from NASA's Kepler, K2 and TESS missions as confirmed planets, candidates or false positives. Each mission has gradient-boosted tree models (XGBoost and LightGBM) trained on the <a href="https://exoplanetarchive.ipac.caltech.edu/" target="_blank" rel="noopener">NASA Exoplanet Archive</a> catalogs.</p>
+        <p>Everything runs in your browser: the models are exported as small JSON tree files and evaluated in JavaScript, with results checked against Python's predictions. There is no server, so nothing you enter or upload is sent anywhere.</p>
+        <h3>Models and data</h3>
+        <ul>
+          <li><b>Kepler</b>: 13 KOI features, including the Kepler pipeline's four false-positive flags. Classes: CONFIRMED / CANDIDATE / FALSE POSITIVE.</li>
+          <li><b>K2</b>: 14 transit, planet and stellar parameters from the K2 Planets and Candidates table (one row per object). Classes: CONFIRMED / CANDIDATE / FALSE POSITIVE.</li>
+          <li><b>TESS</b>: 11 parameters from the TOI catalog, with coarse classes PLANET (CP+KP) / CANDIDATE (PC) / NOT PLANET (FP+FA).</li>
+        </ul>
+        <h3>Limitations</h3>
+        <ul>
+          <li>This is a hackathon project and a research aid. A model score doesn't replace follow-up vetting.</li>
+          <li>The Kepler models depend heavily on the Kepler pipeline's false-positive flags, so they work best on Kepler KOIs.</li>
+          <li>TESS is the hardest case: many candidates are still unresolved, so the CANDIDATE class is noisy.</li>
+          <li>The light curve tool is a simple BLS search. It doesn't do the full LEO-vetter diagnostics (odd/even, secondary eclipse, centroid). Those need the Python pipeline in the repository.</li>
+        </ul>
+        <h3>Source</h3>
+        <p>Code, notebooks and training scripts: <a href="https://github.com/Moe-phantom/Beyondinfinity" target="_blank" rel="noopener">github.com/Moe-phantom/Beyondinfinity</a>. Team: Mohamed Alwathiq and Rafaa Ali Abdalla.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>Data: NASA Exoplanet Archive · Models run locally in your browser · <a href="https://github.com/Moe-phantom/Beyondinfinity" target="_blank" rel="noopener">Source on GitHub</a></footer>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

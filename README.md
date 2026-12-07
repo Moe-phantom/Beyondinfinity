@@ -14,8 +14,11 @@ ExoDetect AI is a comprehensive machine learning pipeline for automated exoplane
 ### Challenge
 [Exoplanet Detection](https://www.spaceappschallenge.org/nasa-space-apps-2025/challenges/exoplanet-detection/) - Create an AI/ML model trained on NASA's open-source exoplanet datasets with a web interface for user interaction.
 
-The link for the app 
-https://beyondinfinity-lbws.streamlit.app/
+### 🌐 Live website
+**https://moe-phantom.github.io/Beyondinfinity/**
+
+The site runs entirely in your browser (no server, nothing uploaded), so it loads fast and doesn't go to sleep the way the old Streamlit app did.
+
 ---
 
 ## 🎯 Key Features
@@ -23,9 +26,11 @@ https://beyondinfinity-lbws.streamlit.app/
 - **Multi-Mission Support**: Models trained on Kepler, K2, and TESS datasets
 - **Ensemble ML Approach**: XGBoost, LightGBM, MLP, Random Forest
 - **Professional Validation**: Integration with LEO-vetter for automated signal vetting
-- **Interactive Web App**: Streamlit-based interface for predictions and analysis
-- **Complete Pipeline**: From TIC number input to classification with confidence scores
-- **Light Curve Analysis**: Periodogram generation, phase folding, and detrending
+- **Interactive Website**: Static site on GitHub Pages; the models run in the browser
+- **Archive Lookup**: Search any Kepler KOI, K2 candidate or TESS TOI and compare the model with its archive disposition
+- **Batch CSV**: Classify thousands of rows in the browser and download the results with class probabilities
+- **Light Curve Analysis**: Upload a light curve for detrending, a Box Least Squares periodogram and phase folding, then send the transit to the classifier
+- **Complete Pipeline**: From TIC number input to classification with confidence scores (Python / LEO-vetter, see `experiments/`)
 
 ---
 
@@ -158,8 +163,18 @@ Beyondinfinity/
 ├── LICENSE
 ├── requirements.txt
 ├── requirements-dev.txt
-├── st_app.py                        # Main Streamlit application
+├── st_app.py                        # Legacy Streamlit application
 ├── train_pipeline.py                # Kepler training script (CLI)
+│
+├── web/                             # Static website (deployed to GitHub Pages)
+│   ├── index.html
+│   ├── css/style.css
+│   ├── js/                          # app, in-browser model inference, BLS, charts
+│   ├── models/                      # exported JSON tree models + manifest
+│   └── data/                        # archive objects for the lookup tab
+│
+├── scripts/
+│   └── build_web_models.py          # Train + export the website models
 │
 ├── models/
 │   ├── xgboost_model.pkl            # Kepler XGBoost
@@ -189,8 +204,12 @@ Beyondinfinity/
 │   ├── tess_app.py                  # Earlier TESS-only Streamlit app
 │   └── leo_vetter_app.py            # Standalone LEO-vetter Streamlit app
 │
+├── .github/workflows/
+│   └── deploy-web.yml               # Auto-deploy web/ to GitHub Pages
+│
 ├── tests/
-│   └── test_project_layout.py
+│   ├── test_project_layout.py
+│   └── test_web_models.mjs          # JS inference == Python predict_proba
 │
 ├── LEO-vetter/                      # Submodule for validation
 └── transit-diffImage/               # Submodule (LEO-vetter dependency)
@@ -243,49 +262,58 @@ wget -O data/tess_toi.csv "https://exoplanetarchive.ipac.caltech.edu/TAP/sync?qu
 
 ## 🚀 Usage
 
-### Running the Web Application
+### Website
+
+Open **https://moe-phantom.github.io/Beyondinfinity/** and pick a mission (Kepler, K2 or TESS):
+
+| Tab | What it does |
+|-----|--------------|
+| **Predict** | Enter signal parameters and get class probabilities from XGBoost, LightGBM or their average. Out-of-range values are flagged, and a "drivers" panel shows which values pushed the result. |
+| **Look up an object** | Search the archive catalog (e.g. `K00752.01`, `K2-18 b`, `TOI-700.01`) and compare the model with the official disposition. |
+| **Batch CSV** | Upload a CSV, with columns matched by name, and download predictions with probabilities. A template is provided. |
+| **Light curve** | Upload a time/flux CSV (e.g. `lc.normalize().to_csv()` from lightkurve) or generate a demo. Runs detrending, a BLS search and phase folding, then sends period, duration and depth to Predict. |
+| **Models** | Test-set accuracy, macro F1 and ROC-AUC, confusion matrices and feature importance for each model. |
+
+Run it locally:
 
 ```bash
-streamlit run st_app.py
+python -m http.server -d web 8000   # then open http://localhost:8000
 ```
 
-Navigate to `http://localhost:8501`
+### Website models
 
-### Quick Prediction Example
+`scripts/build_web_models.py` trains the website models from `data/` and exports them as JSON trees that `web/js/models.js` evaluates in the browser. `tests/test_web_models.mjs` checks that the browser predictions match Python's `predict_proba`.
 
-**Input (13 features):**
-```python
-features = {
-    'tce_period': 3.52,         # days
-    'tce_duration': 2.5,        # hours
-    'tce_depth': 1500.0,        # ppm
-    'tce_snr': 12.5,
-    'tce_rp_rs': 0.012,         # radius ratio
-    'tce_impact': 0.5,
-    'tce_model_chisq': 1.2,
-    'tce_dof': 100,
-    'tce_mes': 10.0,
-    'stellar_logg': 4.4,
-    'stellar_teff': 5777.0,     # K
-    'stellar_rad': 1.0,         # R☉
-    'stellar_mass': 1.0         # M☉
-}
+| Mission | Features | Classes | XGBoost acc. | LightGBM acc. |
+|---------|----------|---------|--------------|---------------|
+| Kepler | 13 KOI parameters incl. pipeline FP flags | CONFIRMED / CANDIDATE / FALSE POSITIVE | 91.5% | 91.6% |
+| K2 | 14 transit, planet and stellar parameters | CONFIRMED / CANDIDATE / FALSE POSITIVE | 90.2% | 89.3% |
+| TESS | 11 TOI parameters | PLANET / CANDIDATE / NOT PLANET | 70.0% | 71.0% |
+
+All numbers are on held-out test splits. The notebook K2 and TESS models were trained on `StandardScaler` output, but the scalers were never saved, so the website retrains them on unscaled physical features (tree models don't need scaling).
+
+To rebuild and redeploy after changing data or models:
+
+```bash
+python scripts/build_web_models.py
+node tests/test_web_models.mjs
 ```
 
-**Output:**
-```
-Prediction: CONFIRMED
-Confidence: 89.3%
-Class Probabilities:
-  - CANDIDATE: 8.7%
-  - CONFIRMED: 89.3%
-  - FALSE POSITIVE: 2.0%
+Pushing changes under `web/` to `main` runs `.github/workflows/deploy-web.yml`, which re-checks the browser models and publishes `web/` to the `gh-pages` branch that GitHub Pages serves.
+
+### Legacy Streamlit app
+
+```bash
+streamlit run st_app.py            # original 5-page app (Kepler/K2)
+streamlit run experiments/leo_vetter_app.py   # LEO-vetter TIC analysis
 ```
 
-### TIC Analysis Example
+The Streamlit Quick Prediction page sends 13 generic `tce_*` inputs, but the Kepler models expect `koi_*` features and the K2 models expect 57 features, so its predictions aren't reliable. Use the website instead.
+
+### TIC Analysis Example (LEO-vetter, Python)
 
 ```python
-# In Streamlit app
+# streamlit run experiments/leo_vetter_app.py
 TIC: 231663901
 Period: 1.430363 days
 Epoch: 1338.885 BJD
@@ -329,7 +357,9 @@ python train_pipeline.py \
 - **LEO-vetter** - Professional signal validation
 
 ### Web Application
-- **Streamlit** - Interactive web interface
+- **Vanilla HTML/CSS/JavaScript** - Static website on GitHub Pages, no frameworks
+- **In-browser tree inference** - XGBoost/LightGBM exported to JSON
+- **Streamlit** - Legacy Python interface (`st_app.py`, `experiments/`)
 - **pandas** - Data manipulation
 - **matplotlib/seaborn** - Visualizations
 - **joblib** - Model persistence
@@ -396,17 +426,18 @@ Exoplanets are detected when they pass in front of their host star, causing a pe
 ## 🔮 Future Work
 
 ### Short-term (Next Sprint)
-- Add TESS models to production app
-- Implement batch CSV processing with progress bars
+- ~~Add TESS models to production app~~ (done: website)
+- ~~Implement batch CSV processing with progress bars~~ (done: website)
 - Export LEO-vetter reports as PDF
-- Add feature importance visualizations
+- ~~Add feature importance visualizations~~ (done: website Models tab)
+- Fetch TESS light curves directly from MAST in the website
 - Create API endpoints for external tools
 
 ### Medium-term
 - Train on TOI+ (community-vetted TESS candidates)
 - Implement active learning for labeling efficiency
 - Add time series visualization (interactive light curves)
-- Support for custom/uploaded light curves
+- ~~Support for custom/uploaded light curves~~ (done: website Light curve tab, BLS search)
 - Multi-mission ensemble voting
 
 ### Long-term
@@ -436,18 +467,15 @@ During this intense 24-hour hackathon, we learned an immense amount about exopla
 ## ⚠️ Known Issues & Limitations
 
 **Current Bugs:**
-- LEO-vetter integration occasionally fails with certain TIC numbers
-- Batch processing needs better error handling for malformed CSVs
-- Model loading can timeout on slower connections
-- Some edge cases in feature preprocessing cause prediction errors
-- UI responsiveness issues with large batch uploads
+- LEO-vetter integration occasionally fails with certain TIC numbers (Python app)
+- Legacy Streamlit Quick Prediction uses feature names that don't match the models (use the website)
+- `models/mlp_model.pkl` was pickled with numpy 2.x and was saved without its scaler. Retrain it with `python train_pipeline.py --model mlp`, which saves the scaler with the model.
 
 **Limitations:**
-- TESS models not yet integrated into production app
-- No real-time validation of input feature ranges
-- Limited error messages for invalid inputs
-- Batch processing lacks progress tracking
-- No model retraining interface
+- The website's light curve tool is a BLS search only. Full LEO-vetter diagnostics (odd/even, secondary eclipse, centroid) need the Python pipeline.
+- The Kepler models lean heavily on the Kepler pipeline's false-positive flags.
+- TESS remains the hardest mission (~70% accuracy), because many TOIs are still unresolved candidates.
+- No model retraining interface (use `scripts/build_web_models.py`)
 
 **We welcome contributions!** If you're interested in improving this tool, please see the Contributing section below.
 
@@ -473,7 +501,7 @@ This is an open hackathon project and we encourage contributions from the commun
 - **Documentation**: Improve installation guides, add tutorials
 - **Testing**: Write unit tests, integration tests
 - **Features**: Implement items from Future Work section
-- **UI/UX**: Improve Streamlit interface design
+- **UI/UX**: Improve the website (`web/`)
 - **Performance**: Optimize model loading and inference
 - **Data**: Add support for more missions (JWST, etc.)
 
@@ -493,9 +521,10 @@ pip install -r requirements-dev.txt
 
 # Run tests
 pytest tests/
+node tests/test_web_models.mjs
 
-# Run app locally
-streamlit run st_app.py
+# Run the website locally
+python -m http.server -d web 8000
 ```
 
 ### Code Style
